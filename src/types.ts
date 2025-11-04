@@ -1,3 +1,4 @@
+// Basic user configuration (legacy)
 export interface UserConfig {
   userId: string;
   notionApiKey: string;
@@ -5,8 +6,21 @@ export interface UserConfig {
   lastAccess?: string;
 }
 
+// OAuth user configuration (Google)
+export interface OAuthUserConfig extends UserConfig {
+  googleId: string;
+  email: string;
+  name: string;
+  picture?: string;
+}
+
 export interface UserStore {
-  [userId: string]: UserConfig;
+  [userId: string]: UserConfig | OAuthUserConfig;
+}
+
+// Type guard to check if user is OAuth user
+export function isOAuthUser(user: UserConfig | OAuthUserConfig): user is OAuthUserConfig {
+  return 'googleId' in user;
 }
 
 export interface NotionPage {

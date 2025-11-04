@@ -6,6 +6,11 @@ import { randomUUID } from 'crypto';
 import { NotionClientWrapper } from './notion-client.js';
 import { UserManager } from './user-manager.js';
 import { z } from 'zod';
+import passport from 'passport';
+import { configureGoogleStrategy } from './auth/google-strategy.js';
+import { JWTService } from './auth/jwt.js';
+import { authenticateJWT, isJWTAuth, isLegacyAuth } from './auth/auth-middleware.js';
+import { OAuthUserConfig } from './types.js';
 
 export class NotionHTTPServer {
   private server: http.Server;
@@ -18,6 +23,9 @@ export class NotionHTTPServer {
     this.port = port;
     this.userManager = new UserManager();
     this.server = http.createServer(this.handleRequest.bind(this));
+
+    // Configure passport for Google OAuth
+    configureGoogleStrategy(this.userManager);
   }
 
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -124,33 +132,179 @@ export class NotionHTTPServer {
       return;
     }
 
-    // MCP endpoint
-    if (url.pathname === '/mcp') {
-      try {
-        const userId = req.headers['x-user-id'] as string;
-        const apiKey = req.headers['x-api-key'] as string;
+    // Google OAuth initiation
+    if (url.pathname === '/auth/google' && req.method === 'GET') {
+      passport.authenticate('google', {
+        scope: ['profile', 'email'],
+        session: false,
+      })(req as any, res as any, (err: any) => {
+        if (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
+        }
+      });
+      return;
+    }
 
-        if (!userId || !apiKey) {
+    // Google OAuth callback
+    if (url.pathname === '/auth/google/callback' && req.method === 'GET') {
+      passport.authenticate('google', { session: false }, async (err: any, user: OAuthUserConfig) => {
+        if (err || !user) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            jsonrpc: '2.0',
-            error: {
-              code: -32000,
-              message: 'Authentication required: x-user-id and x-api-key headers are required',
-            },
-            id: null,
-          }));
+          res.end(JSON.stringify({ error: 'Authentication failed' }));
           return;
         }
 
-        const isValid = await this.userManager.validateUser(userId, apiKey);
+        // Generate JWT tokens
+        const tokens = JWTService.generateTokenPair(user.userId, user.email);
+
+        // Redirect to frontend with tokens (or send JSON response)
+        // Option 1: Redirect with query parameters (for web UI)
+        const redirectUrl = `/login-success?token=${tokens.accessToken}&refresh=${tokens.refreshToken}`;
+        res.writeHead(302, { 'Location': redirectUrl });
+        res.end();
+
+        // Option 2: JSON response (if you want to handle it programmatically)
+        // res.writeHead(200, { 'Content-Type': 'application/json' });
+        // res.end(JSON.stringify(tokens));
+      })(req as any, res as any);
+      return;
+    }
+
+    // Token refresh endpoint
+    if (url.pathname === '/auth/refresh' && req.method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const { refreshToken } = JSON.parse(body);
+
+        if (!refreshToken) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Refresh token required' }));
+          return;
+        }
+
+        const payload = JWTService.verifyToken(refreshToken);
+
+        if (!payload || payload.type !== 'refresh') {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid refresh token' }));
+          return;
+        }
+
+        // Generate new access token
+        const newAccessToken = JWTService.generateAccessToken(payload.userId, payload.email);
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          accessToken: newAccessToken,
+          expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+        }));
+      } catch (error: any) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: error.message }));
+      }
+      return;
+    }
+
+    // Set/Update Notion API Key (JWT authenticated)
+    if (url.pathname === '/auth/notion-key' && req.method === 'POST') {
+      const authUser = authenticateJWT(req, res);
+      if (!authUser) return; // Response already sent by middleware
+
+      const body = await this.readBody(req);
+      try {
+        const { notionApiKey } = JSON.parse(body);
+
+        if (!notionApiKey) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'notionApiKey required' }));
+          return;
+        }
+
+        // Validate Notion API key
+        const client = new NotionClientWrapper(notionApiKey);
+        const isValid = await client.testConnection();
+
         if (!isValid) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid Notion API key' }));
+          return;
+        }
+
+        // Update user
+        const success = await this.userManager.updateNotionApiKey(authUser.userId, notionApiKey);
+
+        if (success) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ message: 'Notion API key updated successfully' }));
+        } else {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Failed to update API key' }));
+        }
+      } catch (error: any) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: error.message }));
+      }
+      return;
+    }
+
+    // MCP endpoint
+    if (url.pathname === '/mcp') {
+      try {
+        let userId: string;
+        let apiKey: string;
+
+        // Check authentication type: JWT or legacy headers
+        if (isJWTAuth(req)) {
+          // JWT authentication
+          const authUser = authenticateJWT(req, res);
+          if (!authUser) return; // Response already sent by middleware
+
+          userId = authUser.userId;
+
+          // Get user to retrieve their Notion API key
+          const user = await this.userManager.getUser(userId);
+          if (!user || !user.notionApiKey) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              jsonrpc: '2.0',
+              error: {
+                code: -32000,
+                message: 'Notion API key not configured. Please set your API key first.',
+              },
+              id: null,
+            }));
+            return;
+          }
+          apiKey = user.notionApiKey;
+
+        } else if (isLegacyAuth(req)) {
+          // Legacy header authentication
+          userId = req.headers['x-user-id'] as string;
+          apiKey = req.headers['x-api-key'] as string;
+
+          const isValid = await this.userManager.validateUser(userId, apiKey);
+          if (!isValid) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              jsonrpc: '2.0',
+              error: {
+                code: -32000,
+                message: 'Invalid credentials',
+              },
+              id: null,
+            }));
+            return;
+          }
+
+        } else {
+          // No valid authentication provided
           res.writeHead(401, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             jsonrpc: '2.0',
             error: {
               code: -32000,
-              message: 'Invalid credentials',
+              message: 'Authentication required: Use either JWT Bearer token or x-user-id and x-api-key headers',
             },
             id: null,
           }));

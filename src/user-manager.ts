@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { createHash, randomBytes } from 'crypto';
-import { UserConfig, UserStore } from './types.js';
+import { UserConfig, OAuthUserConfig, UserStore, isOAuthUser } from './types.js';
 
 const USERS_FILE = './users.json';
 
@@ -79,7 +79,50 @@ export class UserManager {
     return false;
   }
 
-  getAllUsers(): UserConfig[] {
+  /**
+   * Add OAuth user (for Google sign-in)
+   */
+  async addOAuthUser(user: OAuthUserConfig): Promise<void> {
+    this.users[user.userId] = user;
+    await this.save();
+  }
+
+  /**
+   * Find user by Google ID
+   */
+  async findByGoogleId(googleId: string): Promise<OAuthUserConfig | null> {
+    for (const userId in this.users) {
+      const user = this.users[userId];
+      if (isOAuthUser(user) && user.googleId === googleId) {
+        return user;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Update user's Notion API key (for both legacy and OAuth users)
+   * @param userId The user ID
+   * @param notionApiKey The Notion API key (will be hashed before storage)
+   * @returns true if successful, false if user not found
+   */
+  async updateNotionApiKey(userId: string, notionApiKey: string): Promise<boolean> {
+    const user = this.users[userId];
+    if (!user) {
+      return false;
+    }
+
+    // Hash the API key before storing
+    user.notionApiKey = this.hashApiKey(notionApiKey);
+    user.lastAccess = new Date().toISOString();
+    await this.save();
+    return true;
+  }
+
+  /**
+   * Get all users (both legacy and OAuth)
+   */
+  getAllUsers(): (UserConfig | OAuthUserConfig)[] {
     return Object.values(this.users);
   }
 }
