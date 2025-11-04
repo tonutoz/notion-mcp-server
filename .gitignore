@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.iml
+users.json
+
+# Test files with API keys
+test-*.js
+test-*.ts

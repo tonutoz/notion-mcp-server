@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  notion-mcp-server:
+    build: .
+    container_name: notion-mcp-server
+    volumes:
+      - ./users.json:/app/users.json
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    # For SSH access, you would connect to the host and run docker exec
+    # Or expose a WebSocket port (future feature)

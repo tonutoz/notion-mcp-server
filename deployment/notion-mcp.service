@@ -1,0 +1,23 @@
+[Unit]
+Description=Notion MCP Server
+After=network.target
+
+[Service]
+Type=simple
+User=mcpuser
+WorkingDirectory=/opt/notion-mcp-server
+ExecStart=/usr/bin/node /opt/notion-mcp-server/dist/index.js
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/notion-mcp-server
+
+[Install]
+WantedBy=multi-user.target
