@@ -175,7 +175,8 @@ taskkill /PID <PID> /F
 ## 📖 Documentation
 
 - [README.md](../README.md) - Full documentation
-- [WEBSOCKET.md](WEBSOCKET.md) - WebSocket deployment guide
+- [HTTP_MODE.md](HTTP_MODE.md) - HTTP deployment guide (recommended)
+- [STDIO_MODE.md](STDIO_MODE.md) - Local stdio mode guide
 - [DEPLOYMENT.md](DEPLOYMENT.md) - VM deployment guide
 - [QUICK_START.md](QUICK_START.md) - Quick start guide
 

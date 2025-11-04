@@ -55,10 +55,6 @@ This server supports three transport modes:
    - Multi-user support with authentication
    - **📘 [HTTP deployment guide](docs/HTTP_MODE.md)**
 
-3. **WebSocket** - Legacy (deprecated)
-   - Use HTTP mode instead
-   - **📘 [WebSocket guide](docs/WEBSOCKET.md)**
-
 ### MCP Capabilities
 
 1. **Tools**: Functions to interact with Notion API

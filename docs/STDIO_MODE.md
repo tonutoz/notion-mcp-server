@@ -420,7 +420,7 @@ Enter를 누르면 도구 목록이 stdout에 출력됩니다.
 ## 📚 관련 문서
 
 - [README.md](../README.md) - 전체 문서
-- [WEBSOCKET.md](WEBSOCKET.md) - WebSocket 모드 (중앙 서버)
+- [HTTP_MODE.md](HTTP_MODE.md) - HTTP 모드 (중앙 서버 권장)
 - [DEPLOYMENT.md](DEPLOYMENT.md) - VM 배포 가이드
 - [QUICK_START.md](QUICK_START.md) - 빠른 시작
 

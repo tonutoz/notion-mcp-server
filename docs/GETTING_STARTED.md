@@ -66,7 +66,6 @@ notion-mcp-server/
     ├── GETTING_STARTED.md     # 이 파일 - 빠른 시작
     ├── STDIO_MODE.md          # stdio 모드 상세 가이드 ⭐
     ├── HTTP_MODE.md           # HTTP 모드 가이드 (팀/VM용) ⭐
-    ├── WEBSOCKET.md           # WebSocket 모드 (deprecated)
     ├── DEPLOYMENT.md          # VM 배포 가이드
     ├── QUICK_START.md         # 모든 방법 비교
     └── LOCAL_TEST_RESULT.md   # 테스트 결과

@@ -184,7 +184,8 @@ claude mcp add --transport http notion \
 ## 📚 Documentation
 
 - [README.md](../README.md) - Full documentation
-- [WEBSOCKET.md](WEBSOCKET.md) - WebSocket deployment
+- [HTTP_MODE.md](HTTP_MODE.md) - HTTP deployment guide (recommended)
+- [STDIO_MODE.md](STDIO_MODE.md) - Local stdio mode guide
 - [DEPLOYMENT.md](DEPLOYMENT.md) - VM deployment guide
 
 ---
